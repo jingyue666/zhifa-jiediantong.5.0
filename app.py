@@ -696,6 +696,36 @@ MAIN_CSS = """
     text-decoration: underline !important; text-underline-offset: 2px;
 }
 .sb-disclaimer a:hover { color: #dbe6f2 !important; -webkit-text-fill-color: #dbe6f2 !important; }
+
+/* ================= 手机端适配（≤768px）—— 桌面端不受影响 ================= */
+@media (max-width: 768px) {
+    /* 关键：窄屏下侧栏由 Streamlit 折叠为抽屉、主区占满屏宽，
+       输入区与模式栏必须把 left 从 250px 归零，否则右侧溢出屏幕。 */
+    [data-testid="stBottom"],
+    [data-testid="stElementContainer"].st-key-mode_pills { left: 0 !important; }
+    /* 横向留白收紧，给窄屏更多内容空间 */
+    .chat-main { padding: 8px 12px 0 12px !important; }
+    .mode-page-head { padding: 0 12px !important; }
+    .dock-toolbar { padding: 0 8px !important; }
+    [data-testid="stBottomBlockContainer"] { padding: 0 10px 59px !important; }
+    [data-testid="stButtonGroup"],
+    [data-testid="stButtonGroup"]:has([role="radiogroup"] > [role="radio"]:nth-child(4)) { max-width: 100% !important; }
+    [data-testid="stChatInput"] { max-width: 100% !important; }
+    .legend-inline { padding: 7px 10px !important; gap: 6px 12px !important; }
+    /* 模式按钮更紧凑，尽量单行放下 4 项 */
+    .st-key-mode_pills [role="radio"] { padding: 6px 9px !important; font-size: .74rem !important; }
+    /* 对话气泡加宽，窄屏更充分利用宽度 */
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarUser"]) [data-testid="stChatMessageContent"] { max-width: 90% !important; }
+    [data-testid="stChatMessage"]:has([data-testid="stChatMessageAvatarAssistant"]) [data-testid="stChatMessageContent"] { max-width: 96% !important; }
+    /* 标题与空状态字号收敛 */
+    .empty-hero { padding: 10vh 8px 2vh 8px !important; }
+    .empty-hero .eh-title { font-size: 1.25rem !important; }
+    .empty-hero .eh-sub { font-size: .8rem !important; }
+    .mode-page-head h2 { font-size: 1.2rem !important; }
+    .rec-label { font-size: .74rem !important; }
+    /* 引用胶囊在窄屏允许换行 */
+    .cite-row { gap: 6px !important; }
+}
 </style>
 """
 
@@ -726,6 +756,10 @@ def inject_main_css():
 }
 [data-testid="stBottomBlockContainer"] { padding: 0 20px 10px !important; }
 [data-testid="stMainBlockContainer"]:has(.dock-toolbar) { padding-bottom: 10px !important; }
+@media (max-width: 768px) {
+    [data-testid="stBottomBlockContainer"] { padding: 0 12px 10px !important; }
+    .mode-page-head h2 { font-size: 1.2rem !important; }
+}
 </style>
 """
     st.markdown(css, unsafe_allow_html=True)
@@ -1043,6 +1077,19 @@ footer, [data-testid="stFooter"] { visibility: hidden !important; }
     background: rgba(0,0,0,.32); border-radius: 999px; backdrop-filter: blur(6px);
 }
 .login-bg-tip code { background: rgba(255,255,255,.2); padding: 2px 8px; border-radius: 6px; }
+/* ===== 登录页手机端适配（≤768px，不影响桌面） ===== */
+@media (max-width: 768px) {
+    .login-shell { padding: 1vh 12px 0 12px !important; }
+    .lb-logo { width: 50px !important; height: 50px !important; }
+    .lb-emoji { font-size: 2rem !important; }
+    .lb-title { font-size: 1.45rem !important; letter-spacing: 3px !important; }
+    .lb-sub { font-size: .8rem !important; letter-spacing: 1px !important; }
+    [data-testid="stForm"] { padding: 16px 16px 12px 16px !important; }
+    .lc-title { font-size: 1.1rem !important; }
+    .lc-sub { font-size: .76rem !important; }
+    .login-footer { font-size: .72rem !important; padding: 1vh 12px !important; }
+    .login-bg-tip { font-size: .72rem !important; }
+}
 </style>
 """
 
