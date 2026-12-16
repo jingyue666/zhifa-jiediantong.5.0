@@ -3,6 +3,7 @@ import time
 import json
 import os
 import re
+import html as _html
 from datetime import datetime, timedelta
 from typing import List, Dict, Optional
 
@@ -826,6 +827,26 @@ def _clean_content(msg):
     return c
 
 
+_LEGACY_SPAN_TAG_RE = re.compile(
+    r'</?span[^>]*class="(?:law-article|time-limit|procedure)"[^>]*>|</span>'
+)
+
+
+def _strip_legacy_highlight(text):
+    """还原旧版本写入历史消息的高亮文本。
+
+    旧逻辑在保存消息前就把整段文本 HTML 转义并塞入 <span> 标签，
+    切换到普通对话/重新渲染时会露出 <span class="law-article">、&gt;、** 等原始符号。
+    这里去掉高亮标签并反转义，恢复为干净 markdown，再由渲染层按模式重新高亮。
+    """
+    if not isinstance(text, str):
+        return text
+    if any(c in text for c in ('class="law-article"', 'class="time-limit"', 'class="procedure"')):
+        text = _LEGACY_SPAN_TAG_RE.sub("", text)
+        text = _html.unescape(text)
+    return text
+
+
 # ---------------------------------------------------------------------
 # 主界面配置与辅助（豆包式布局）
 # ---------------------------------------------------------------------
@@ -1439,8 +1460,11 @@ class TextHighlighter:
         if not text:
             return text
         
-        # 先对文本进行HTML转义
-        text = self._escape_html(text)
+        # 只转义 "<"，防止模型输出原生 HTML 被注入执行；
+        # 不要转义 ">"、"&" 等符号，也不要整段 HTML 转义——
+        # 整段转义会把 markdown 语法（加粗、标题、引用、链接）和 &gt; 弄坏，
+        # 导致界面露出一堆 <span class="law-article"> 原始标签和 ** 符号。
+        text = text.replace("<", "&lt;")
         
         # 使用集合记录已处理的位置，避免重复高亮
         processed_positions = set()
@@ -1484,19 +1508,6 @@ class TextHighlighter:
         result.append(text[last_end:])
         
         return "".join(result)
-    
-    def _escape_html(self, text: str) -> str:
-        """转义HTML特殊字符"""
-        escape_map = {
-            "&": "&amp;",
-            "<": "&lt;",
-            ">": "&gt;",
-            '"': "&quot;",
-            "'": "&#39;"
-        }
-        for char, escaped in escape_map.items():
-            text = text.replace(char, escaped)
-        return text
     
     def _has_overlap(self, start: int, end: int, positions: set) -> bool:
         """检查区间是否与已有位置重叠"""
@@ -1744,11 +1755,9 @@ class HunyuanClient:
             full_messages.append({"role": "user", "content": user_question})
             
             response_text = self._call(full_messages)
-            
-            # 如果是法律解释模式，对回答进行高亮处理
-            if mode == "法律解释":
-                response_text = self.highlighter.highlight_text(response_text)
-            
+
+            # 这里始终返回原始 markdown 文本；高亮标签只在渲染时按当前模式统一生成，
+            # 避免把 <span> 标签写进历史消息（切换模式后就会露出原始标签）。
             return response_text
             
         except Exception as e:
@@ -1759,10 +1768,7 @@ class HunyuanClient:
             if "InvalidParameter" in error_msg:
                 try:
                     user_question = current_prompt if current_prompt and current_prompt.strip() else "你好"
-                    response_text = self.chat(user_question, system_prompt)
-                    if mode == "法律解释":
-                        response_text = self.highlighter.highlight_text(response_text)
-                    return response_text
+                    return self.chat(user_question, system_prompt)
                 except Exception as fallback_error:
                     return f"❌ 请求失败：{str(fallback_error)}"
             
@@ -2178,15 +2184,20 @@ for msg in st.session_state.messages:
     with st.chat_message(msg["role"], avatar=assistant_avatar() if msg["role"] == "assistant" else None):
         if msg["role"] == "assistant":
             is_legal = st.session_state.mode == "法律解释"
+            # 历史消息里可能残留旧版高亮标签，先还原为纯 markdown；
+            # 只有"法律解释"模式才在渲染时套高亮 span，其他模式按普通 markdown 渲染，
+            # 这样切换模式也不会露出 <span> 标签。
+            _raw = _strip_legacy_highlight(_text)
             # 必须用 if/else 语句而不是单行条件表达式：
             # st.markdown 返回 DeltaGenerator 对象，独立成行的条件表达式会被
             # Streamlit 的 magic 机制自动渲染出整个对象的 repr/文档字符串，
             # 即在回复下面吐出一大段 "DeltaGenerator(...) root_container..." 乱码。
             if is_legal:
-                st.markdown(_text, unsafe_allow_html=True)
+                _render_text = st.session_state.highlighter.highlight_text(_raw)
+                st.markdown(_render_text, unsafe_allow_html=True)
             else:
-                st.markdown(_text)
-            cites = citation_chips(_text)
+                st.markdown(_raw)
+            cites = citation_chips(_raw)
             if cites:
                 st.markdown(cites, unsafe_allow_html=True)
         else:
